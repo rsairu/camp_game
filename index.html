@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Camp Happy Days</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --mint: #b8f6d6;
+    --mint-glow: rgba(120, 255, 190, 0.75);
+    --pixel: "Pixelify Sans", "VT323", ui-monospace, "Courier New", monospace;
+    --mono: "VT323", ui-monospace, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: var(--mono); color: #f3ead2; }
+
+  /* 16:9 stage, letterboxed to fit any window */
+  #stage {
+    position: relative;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    overflow: hidden;
+    background: #000;
+    container-type: size;
+    image-rendering: pixelated;
+    user-select: none;
+  }
+
+  .scene { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 900ms ease; }
+  .scene.active { opacity: 1; pointer-events: auto; }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  /* full-screen black fade */
+  #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 700ms ease; z-index: 50; }
+  #fade.on { opacity: 1; pointer-events: auto; }
+
+  /* ---------- TITLE ---------- */
+  /* Floating title text: sunny yellow + thick dark-wood outline so it reads over bright sky and trees */
+  .title-logo {
+    --outline: #3a1f0d;
+    position: absolute; left: 50%; top: 22%;
+    transform: translate(-50%, -50%);
+    text-align: center; white-space: nowrap; line-height: .95;
+    font-family: var(--pixel); font-weight: 700; text-transform: uppercase;
+    animation: hover 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 .7cqw .9cqw rgba(20, 10, 0, .45));
+  }
+  .title-logo span {
+    display: block;
+    text-shadow:
+      -.06em -.06em 0 var(--outline),  .06em -.06em 0 var(--outline),
+      -.06em  .06em 0 var(--outline),  .06em  .06em 0 var(--outline),
+       0     -.07em 0 var(--outline),  0      .07em 0 var(--outline),
+      -.07em  0     0 var(--outline),  .07em  0     0 var(--outline),
+       0      .16em 0 var(--outline);
+  }
+  .title-logo .t-camp { font-size: 4.6cqw; letter-spacing: .35em; margin-right: -.35em; color: #fff6dc; }
+  .title-logo .t-happy { font-size: 9cqw; letter-spacing: .06em; color: #ffd23f; }
+  @keyframes hover {
+    0%, 100% { transform: translate(-50%, -50%); }
+    50%      { transform: translate(-50%, calc(-50% - 1.2cqh)); }
+  }
+  @keyframes flicker {
+    0%, 92%, 100% { opacity: 1; }
+    93% { opacity: .75; } 94% { opacity: 1; } 96% { opacity: .85; }
+  }
+  .glow-text {
+    font-family: var(--pixel); font-weight: 600; color: var(--mint);
+    letter-spacing: .12em; text-transform: uppercase;
+    text-shadow: 0 0 .25em var(--mint-glow), 0 0 .8em rgba(120,255,190,.45), 0 .08em 0 #10392a;
+  }
+  #start-btn {
+    position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
+    background: none; border: none; cursor: pointer;
+    font-size: 3.4cqw; padding: .4em 1em;
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  #start-btn::before { content: "▶ "; opacity: 0; transition: opacity .2s; }
+  #start-btn:hover::before, #start-btn:focus-visible::before { opacity: 1; }
+  #start-btn:focus { outline: none; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+  /* title-screen Start button: same cream + wood outline look so it reads on the bright grass */
+  #title #start-btn {
+    color: #fff6dc; text-shadow:
+      -.07em -.07em 0 #3a1f0d, .07em -.07em 0 #3a1f0d, -.07em .07em 0 #3a1f0d, .07em .07em 0 #3a1f0d,
+      0 .14em 0 #3a1f0d;
+    animation-name: pulse-soft;
+  }
+  @keyframes pulse-soft { 0%,100% { opacity: 1; } 50% { opacity: .75; } }
+  /* small hint shown only if the browser blocks music until the first click */
+  #sound-hint {
+    position: absolute; right: 2%; top: 3%; font-family: var(--pixel); font-size: 1.5cqw;
+    color: #fff6dc; letter-spacing: .08em; opacity: 0; transition: opacity .6s ease; pointer-events: none;
+    text-shadow: -.07em -.07em 0 #3a1f0d, .07em -.07em 0 #3a1f0d, -.07em .07em 0 #3a1f0d, .07em .07em 0 #3a1f0d;
+  }
+  #sound-hint.on { opacity: .85; }
+
+  /* ---------- DIALOGUE BOX (camp wood frame, themeable) ---------- */
+  .dlg {
+    --wood-dark: #2b1a0e; --wood: #6b4423; --wood-light: #9a6a3a; --panel: rgba(18, 26, 20, .92);
+    --trim: #c9a56a; --accent: var(--mint);
+    position: absolute; left: 2.2%; right: 2.2%; bottom: 3%; height: 34%;
+    display: grid; grid-template-columns: 23% 1fr; gap: 1.4cqw;
+    padding: 1.3cqw;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.12) 0 2px, transparent 2px 14px),
+      linear-gradient(var(--wood-light), var(--wood) 40%, var(--wood-dark));
+    border: .35cqw solid var(--wood-dark);
+    box-shadow: inset 0 0 0 .25cqw var(--trim), inset 0 0 0 .5cqw var(--wood-dark), 0 .8cqw 0 rgba(0,0,0,.45);
+    border-radius: .6cqw;
+    opacity: 0; transform: translateY(6%); pointer-events: none; z-index: 10;
+    transition: opacity .5s ease, transform .5s ease;
+  }
+  .dlg.show { opacity: 1; transform: none; pointer-events: auto; }
+  /* nail heads in the corners */
+  .dlg::before, .dlg::after {
+    content: ""; position: absolute; top: .55cqw; width: .7cqw; height: .7cqw; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #e8d9b0, #6d6250 70%);
+    box-shadow: 0 calc(34cqh - 2.6cqw) 0 #8a7c62;
+  }
+  .dlg::before { left: .55cqw; } .dlg::after { right: .55cqw; }
+
+  /* theme variants */
+  .dlg[data-theme="moss"]     { --wood-light:#5d7a43; --wood:#3d5a2c; --wood-dark:#1c2b14; --trim:#a9c97a; }
+  .dlg[data-theme="campfire"] { --wood-light:#a3522a; --wood:#6e2e16; --wood-dark:#2e1208; --trim:#f2b35b; --accent:#ffd08a; }
+  .dlg[data-theme="night"]    { --wood-light:#3e4a6b; --wood:#262e47; --wood-dark:#0e1220; --trim:#9fb2e0; }
+
+  .portrait {
+    position: relative; background: var(--panel);
+    border: .25cqw solid var(--trim); border-radius: .3cqw;
+    display: grid; place-items: center; overflow: hidden;
+  }
+  .portrait svg { width: 70%; height: 70%; opacity: .55; }
+  .portrait .ph-tag {
+    position: absolute; top: .5cqw; left: .5cqw; font-size: 1.1cqw; color: #c7d7cc; opacity: .7;
+    letter-spacing: .1em;
+  }
+  .nameplate {
+    position: absolute; bottom: 0; left: 0; right: 0; text-align: center;
+    background: var(--wood-dark); color: var(--trim);
+    font-family: var(--pixel); font-size: 1.8cqw; padding: .25cqw 0; letter-spacing: .15em;
+    border-top: .2cqw solid var(--trim);
+  }
+
+  .textpanel {
+    position: relative; background: var(--panel);
+    border: .25cqw solid var(--trim); border-radius: .3cqw;
+    padding: 1.4cqw 1.8cqw; display: flex; flex-direction: column; cursor: pointer;
+  }
+  .speaker { font-family: var(--pixel); font-weight: 600; color: var(--accent); font-size: 2cqw; letter-spacing: .1em; margin-bottom: .5cqw; }
+  .line { font-family: var(--mono); font-size: 2.9cqw; line-height: 1.1; color: #f3ead2; flex: 1; text-shadow: 0 .12cqw 0 #000; }
+  .line.narr { color: #cfc3a4; font-style: italic; }
+  .advance {
+    position: absolute; right: 1.4cqw; bottom: .9cqw; font-size: 2cqw; color: var(--accent);
+    animation: bob .8s ease-in-out infinite; opacity: 0;
+  }
+  .advance.on { opacity: 1; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(.4cqw); } }
+
+  .choices { display: flex; gap: 1.2cqw; justify-content: flex-end; margin-top: .6cqw; }
+  .choice {
+    font-family: var(--pixel); font-weight: 600; font-size: 1.9cqw; letter-spacing: .08em;
+    color: var(--wood-dark); background: linear-gradient(var(--trim), color-mix(in srgb, var(--trim) 70%, #000));
+    border: .2cqw solid var(--wood-dark); border-radius: .3cqw;
+    padding: .5cqw 1.6cqw; cursor: pointer;
+    box-shadow: 0 .3cqw 0 var(--wood-dark);
+    opacity: 0; transform: translateY(.6cqw); transition: opacity .3s, transform .3s, filter .15s;
+  }
+  .choice.in { opacity: 1; transform: none; }
+  .choice:hover, .choice:focus-visible { filter: brightness(1.15); outline: none; }
+  .choice:hover::before, .choice:focus-visible::before { content: "▶ "; }
+  .choice:active { transform: translateY(.3cqw); box-shadow: 0 0 0 var(--wood-dark); }
+
+  /* ---------- LETTER ---------- */
+  #letter .bg { object-fit: contain; object-position: center top; background: radial-gradient(circle at 50% 40%, #1b1b1b, #050505 70%);
+    transform-origin: 54% 72%; transition: transform 1.6s ease; }
+  #letter .bg.zoom { transform: scale(1.6) translateY(-28%); }
+
+  /* ---------- CAMP / BOZO ---------- */
+  .welcome {
+    position: absolute; left: 50%; top: 9%; transform: translateX(-50%);
+    font-size: 6cqw; white-space: nowrap; animation: hover2 3.2s ease-in-out infinite;
+    opacity: 0; transition: opacity 1.4s ease .6s;
+  }
+  .scene.active .welcome { opacity: 1; }
+  @keyframes hover2 { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -1.2cqh); } }
+  #restart {
+    position: absolute; right: 2%; bottom: 3%; background: none; border: none; cursor: pointer;
+    font-size: 1.6cqw; opacity: .7;
+  }
+  #restart:hover { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- TITLE -->
+  <section class="scene active" id="title">
+    <img class="bg" src="assets/title_bg_happy.webp" alt="" />
+    <h1 class="title-logo" aria-label="Camp Happy Days"><span class="t-camp">Camp</span><span class="t-happy">Happy Days</span></h1>
+    <button id="start-btn" class="glow-text">Start Game</button>
+    <div id="sound-hint">♪ Click anywhere for music</div>
+  </section>
+
+  <audio id="title-music" src="audio/title_bg.mp3" loop preload="auto"></audio>
+
+  <!-- LETTER -->
+  <section class="scene" id="letter">
+    <img class="bg" src="assets/welcome_letter.webp" alt="" />
+  </section>
+
+  <!-- CAMP -->
+  <section class="scene" id="camp">
+    <img class="bg" src="assets/bozo.webp" alt="" />
+    <div class="welcome glow-text">Welcome to Camp</div>
+    <button id="restart" class="glow-text">↺ Restart</button>
+  </section>
+
+  <!-- shared dialogue box -->
+  <div class="dlg" id="dlg" data-theme="wood">
+    <div class="portrait">
+      <span class="ph-tag">PORTRAIT</span>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="36" r="20" fill="#9fb3a6" />
+        <path d="M14 98c2-24 18-36 36-36s34 12 36 36z" fill="#9fb3a6" />
+      </svg>
+      <div class="nameplate" id="nameplate">MOM</div>
+    </div>
+    <div class="textpanel" id="textpanel">
+      <div class="speaker" id="speaker">Mom</div>
+      <div class="line" id="line"></div>
+      <div class="choices" id="choices"></div>
+      <div class="advance" id="advance">▼</div>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   Tiny scene script. Each scene: background section id + dialogue lines.
+   A line can set: speaker, text, narration (italic), theme, zoom,
+   choices: [{ label, goto }]. Lines without choices advance on click.
+------------------------------------------------------------------- */
+const SCRIPT = {
+  letter: {
+    section: "letter",
+    lines: [
+      { speaker: "Mom", portrait: "MOM", text: "A letter came for you in the mail." },
+      { speaker: "",    portrait: "YOU", narration: true, zoom: true,
+        text: "You unfold it and read... Welcome to Camp! Taped to the bottom, there's something else. A pill is attached.",
+        choices: [ { label: "Take the pill", goto: "camp" }, { label: "Take the pill", goto: "camp" } ] },
+    ],
+  },
+  camp: { section: "camp", lines: [] },
+};
+
+const $ = (id) => document.getElementById(id);
+const dlg = $("dlg"), lineEl = $("line"), speakerEl = $("speaker"), nameEl = $("nameplate"),
+      choicesEl = $("choices"), advanceEl = $("advance"), fade = $("fade");
+
+let scene = null, idx = 0, typing = null, fullText = "";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function goTo(id) {
+  fade.classList.add("on");
+  dlg.classList.remove("show");
+  await wait(750);
+  document.querySelectorAll(".scene").forEach((s) => s.classList.remove("active"));
+  document.querySelector("#letter .bg").classList.remove("zoom");
+  scene = SCRIPT[id]; idx = 0;
+  $(scene.section).classList.add("active");
+  await wait(150);
+  fade.classList.remove("on");
+  if (scene.lines.length) { await wait(650); dlg.classList.add("show"); showLine(); }
+}
+
+function showLine() {
+  const L = scene.lines[idx];
+  dlg.dataset.theme = L.theme || "wood";
+  speakerEl.textContent = L.speaker || "";
+  speakerEl.style.display = L.speaker ? "" : "none";
+  nameEl.textContent = L.portrait || (L.speaker || "").toUpperCase();
+  document.querySelector("#letter .bg").classList.toggle("zoom", !!L.zoom);
+  choicesEl.innerHTML = ""; advanceEl.classList.remove("on");
+  lineEl.className = "line" + (L.narration ? " narr" : "");
+  typeOut(L.text, () => finishLine(L));
+}
+
+function typeOut(text, done) {
+  fullText = text; lineEl.textContent = "";
+  let i = 0; clearInterval(typing);
+  typing = setInterval(() => {
+    lineEl.textContent = text.slice(0, ++i);
+    if (i >= text.length) { clearInterval(typing); typing = null; done(); }
+  }, 28);
+  typeOut.done = done;
+}
+
+function finishLine(L) {
+  if (L.choices) {
+    L.choices.forEach((c, n) => {
+      const b = document.createElement("button");
+      b.className = "choice"; b.textContent = c.label;
+      b.onclick = (e) => { e.stopPropagation(); goTo(c.goto); };
+      choicesEl.appendChild(b);
+      setTimeout(() => b.classList.add("in"), 120 * n + 50);
+    });
+  } else {
+    advanceEl.classList.add("on");
+  }
+}
+
+$("textpanel").addEventListener("click", () => {
+  const L = scene && scene.lines[idx];
+  if (!L) return;
+  if (typing) { clearInterval(typing); typing = null; lineEl.textContent = fullText; finishLine(L); return; }
+  if (L.choices) return;              // must pick a choice
+  if (idx < scene.lines.length - 1) { idx++; showLine(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === " " || e.key === "Enter") {
+    if ($("title").classList.contains("active")) { $("start-btn").click(); return; }
+    if (dlg.classList.contains("show") && !(scene.lines[idx] || {}).choices) $("textpanel").click();
+  }
+});
+
+/* ---------- SOUND: retro "do-do-do-do-do" start jingle ----------
+   Made with the Web Audio API, so no sound file is needed.
+   Tweak NOTES (Hz), NOTE_LEN (seconds per note) or VOLUME to taste. */
+let audioCtx = null;
+function playStartJingle() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const NOTES = [523.25, 659.25, 783.99, 1046.5, 1318.5]; // C5 E5 G5 C6 E6 — rising arpeggio
+    const NOTE_LEN = 0.09, VOLUME = 0.12;
+    const t0 = audioCtx.currentTime + 0.02;
+    NOTES.forEach((freq, i) => {
+      const last = i === NOTES.length - 1;
+      const start = t0 + i * NOTE_LEN;
+      const len = last ? NOTE_LEN * 3 : NOTE_LEN * 0.85;   // hold the final note a bit longer
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "square";                                  // chiptune / 8-bit tone
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(VOLUME, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + len);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + len + 0.02);
+    });
+  } catch (e) { /* audio not available — game still starts */ }
+}
+
+/* ---------- TITLE MUSIC: fade in on the title screen, fade out on Start ----------
+   MUSIC_VOLUME is the full volume (0–1). FADE_IN_MS / FADE_OUT_MS set the fade lengths. */
+const music = $("title-music"), soundHint = $("sound-hint");
+const MUSIC_VOLUME = 0.5, FADE_IN_MS = 2500, FADE_OUT_MS = 900;
+let fadeRaf = null;
+
+function fadeMusic(to, ms, done) {
+  cancelAnimationFrame(fadeRaf);
+  const from = music.volume, t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms);
+    music.volume = from + (to - from) * k;
+    if (k < 1) fadeRaf = requestAnimationFrame(step);
+    else if (done) done();
+  };
+  fadeRaf = requestAnimationFrame(step);
+}
+
+function startTitleMusic() {
+  music.volume = 0;
+  const p = music.play();
+  if (p && p.then) {
+    p.then(() => { soundHint.classList.remove("on"); fadeMusic(MUSIC_VOLUME, FADE_IN_MS); })
+     .catch(() => { soundHint.classList.add("on"); waitForFirstInteraction(); }); // autoplay blocked
+  }
+}
+
+// Browsers block sound until the player interacts with the page, so if autoplay
+// was refused, start the music on the first click or key press on the title screen.
+function waitForFirstInteraction() {
+  const kick = (e) => {
+    document.removeEventListener("pointerdown", kick, true);
+    document.removeEventListener("keydown", kick, true);
+    const isStart = (e.target && e.target.closest && e.target.closest("#start-btn")) ||
+                    (e.type === "keydown" && (e.key === " " || e.key === "Enter"));
+    if (isStart || starting || !$("title").classList.contains("active")) return; // that input starts the game
+    startTitleMusic();
+  };
+  document.addEventListener("pointerdown", kick, true);
+  document.addEventListener("keydown", kick, true);
+}
+
+function stopTitleMusic() {
+  soundHint.classList.remove("on");
+  if (music.paused) return;
+  fadeMusic(0, FADE_OUT_MS, () => { music.pause(); music.currentTime = 0; });
+}
+
+let starting = false;
+$("start-btn").onclick = () => {
+  if (starting) return;            // ignore double-clicks / repeated Enter during the fade
+  starting = true;
+  stopTitleMusic();
+  playStartJingle();
+  goTo("letter");
+};
+startTitleMusic();
+$("restart").onclick = async () => {
+  fade.classList.add("on"); await wait(750);
+  document.querySelectorAll(".scene").forEach((s) => s.classList.remove("active"));
+  $("title").classList.add("active"); scene = null; starting = false;
+  startTitleMusic();
+  await wait(150); fade.classList.remove("on");
+};
+</script>
+</body>
+</html>
